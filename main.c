@@ -5,6 +5,7 @@
 #include <locale.h>
 
 #define LINE_BUFFER_SIZE 256
+#define MAX_EVENTS 10
 
 typedef struct {
     int h; // час
@@ -75,11 +76,58 @@ int readEvent(FILE *in, Event *ev)
     return 1;
 }
 
+/*
+ * Проверяет регламент архивации: прошло не менее 60 минут
+ * или буфер заполнен не менее чем на 90%.
+ */
+int shouldArchive(const Event buffer[], int count, int maxEvents)
+{
+    int first;
+    int last;
+    int elapsed;
+
+    if (count == 0) {
+        return 0;
+    }
+
+    first = buffer[0].h * 60 + buffer[0].m;
+    last = buffer[count - 1].h * 60 + buffer[count - 1].m;
+
+    elapsed = last - first;
+    if (elapsed < 0) {
+        elapsed += 24 * 60; /* переход через сутки */
+    }
+
+    if (elapsed >= 60) {
+        return 1;
+    }
+
+    if (count * 10 >= maxEvents * 9) {
+        return 1;
+    }
+
+    return 0;
+}
+
+/* Выводит записи буфера в порядке накопления. */
+static void printBuffer(const Event buffer[], int count)
+{
+    int i;
+
+    for (i = 0; i < count; ++i) {
+        printf("  %02d:%02d узел=%d запросы=%d ошибки=%d\n",
+               buffer[i].h, buffer[i].m, buffer[i].node,
+               buffer[i].requests, buffer[i].errors);
+    }
+}
+
 int main(int argc, char *argv[])
 {
     const char *inputPath = (argc > 1) ? argv[1] : "input.txt";
     FILE *in = fopen(inputPath, "r");
     Event ev;
+    Event buffer[MAX_EVENTS];
+    int count = 0;
     int status;
     int lineNumber = 0;
     int accepted = 0;
@@ -101,6 +149,31 @@ int main(int argc, char *argv[])
             ++accepted;
             printf("Строка %d: принято | час=%d минута=%d узел=%d запросы=%d ошибки=%d\n",
                    lineNumber, ev.h, ev.m, ev.node, ev.requests, ev.errors);
+
+            if (count < MAX_EVENTS) {
+                int elapsed;
+                int byTime;
+                int byFill;
+
+                buffer[count++] = ev;
+
+                if (shouldArchive(buffer, count, MAX_EVENTS)) {
+                    elapsed = (buffer[count - 1].h * 60 + buffer[count - 1].m)
+                            - (buffer[0].h * 60 + buffer[0].m);
+                    if (elapsed < 0) {
+                        elapsed += 24 * 60;
+                    }
+
+                    byTime = elapsed >= 60;
+                    byFill = count * 10 >= MAX_EVENTS * 9;
+
+                    printf("Регламент архивации сработал (%s). Накоплено записей: %d\n",
+                           (byTime && byFill) ? "по времени и по заполнению" :
+                           byTime ? "по времени" : "по заполнению", count);
+                    printBuffer(buffer, count);
+                    count = 0;
+                }
+            }
         } else if (ferror(in)) {
             fprintf(stderr, "Ошибка чтения входного файла на строке %d.\n", lineNumber);
             fclose(in);
@@ -110,6 +183,12 @@ int main(int argc, char *argv[])
             printf("Строка %d: пропущена (неверный формат или значение вне допустимого диапазона)\n",
                    lineNumber);
         }
+    }
+
+    if (count > 0) {
+        printf("Завершающий неполный буфер. Накоплено записей: %d\n", count);
+        printBuffer(buffer, count);
+        count = 0;
     }
 
     fclose(in);
