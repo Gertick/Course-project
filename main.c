@@ -1,0 +1,120 @@
+#define _CRT_SECURE_NO_WARNINGS
+
+#include <stdio.h>
+#include <string.h>
+#include <locale.h>
+
+#define LINE_BUFFER_SIZE 256
+
+typedef struct {
+    int h; // час
+    int m;        // минута
+    int node;     // идентификатор узла
+    int requests; // количество запросов
+    int errors;   // количество ошибок
+} Event;
+
+/*
+ * Читает и проверяет одно событие из потока.
+ * Возвращает:
+ *   1  - событие прочитано и проверено;
+ *   0  - конец входного потока;
+ *  -1  - некорректная строка/значения или ошибка чтения.
+ * Структура-приёмник изменяется только при успешном разборе.
+ */
+int readEvent(FILE *in, Event *ev)
+{
+    char line[LINE_BUFFER_SIZE];
+    Event parsed;
+    char extra;
+    size_t len;
+    int fields;
+
+    if (in == NULL || ev == NULL) {
+        return -1;
+    }
+
+    if (fgets(line, sizeof line, in) == NULL) {
+        return ferror(in) ? -1 : 0;
+    }
+
+    len = strlen(line);
+    if (len > 0 && line[len - 1] != '\n') {
+        /*
+         * Строка не поместилась в буфер или это последняя строка без
+         * перевода строки в конце файла. Остаток слишком длинной строки
+         * отбрасывается, чтобы следующий вызов начался со следующей строки.
+         */
+        if (!feof(in) || len == sizeof line - 1) {
+            int ch;
+
+            while ((ch = fgetc(in)) != '\n' && ch != EOF) {
+                /* отбрасываем остаток слишком длинной строки */
+            }
+            return -1;
+        }
+    }
+
+    /* Шестое преобразование обнаруживает любые лишние символы в конце. */
+    fields = sscanf(line, "%d:%d %d %d %d %c",
+                    &parsed.h, &parsed.m, &parsed.node,
+                    &parsed.requests, &parsed.errors, &extra);
+    if (fields != 5) {
+        return -1;
+    }
+
+    if (parsed.h < 0 || parsed.h > 23 ||
+        parsed.m < 0 || parsed.m > 59 ||
+        parsed.node < 0 ||
+        parsed.requests < 0 ||
+        parsed.errors < 0) {
+        return -1;
+    }
+
+    *ev = parsed;
+    return 1;
+}
+
+int main(int argc, char *argv[])
+{
+    const char *inputPath = (argc > 1) ? argv[1] : "input.txt";
+    FILE *in = fopen(inputPath, "r");
+    Event ev;
+    int status;
+    int lineNumber = 0;
+    int accepted = 0;
+    int skipped = 0;
+
+    setlocale(LC_ALL, "ru_RU.UTF-8");
+
+    if (in == NULL) {
+        fprintf(stderr, "Не удалось открыть входной файл '%s'.\n", inputPath);
+        return 1;
+    }
+
+    printf("Чтение событий из файла '%s'\n", inputPath);
+
+    while ((status = readEvent(in, &ev)) != 0) {
+        ++lineNumber;
+
+        if (status == 1) {
+            ++accepted;
+            printf("Строка %d: принято | час=%d минута=%d узел=%d запросы=%d ошибки=%d\n",
+                   lineNumber, ev.h, ev.m, ev.node, ev.requests, ev.errors);
+        } else if (ferror(in)) {
+            fprintf(stderr, "Ошибка чтения входного файла на строке %d.\n", lineNumber);
+            fclose(in);
+            return 1;
+        } else {
+            ++skipped;
+            printf("Строка %d: пропущена (неверный формат или значение вне допустимого диапазона)\n",
+                   lineNumber);
+        }
+    }
+
+    fclose(in);
+
+    printf("Итог: принято=%d, пропущено=%d, всего=%d\n",
+           accepted, skipped, lineNumber);
+    return 0;
+}
