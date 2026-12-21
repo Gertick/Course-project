@@ -109,6 +109,47 @@ int shouldArchive(const Event buffer[], int count, int maxEvents)
     return 0;
 }
 
+/* Дубликаты: совпадают идентификатор узла и количество запросов. */
+int isDuplicate(Event a, Event b)
+{
+    return a.node == b.node && a.requests == b.requests;
+}
+
+/*
+ * Копирует уникальные записи в destination, сохраняя порядок первого появления.
+ * Возвращает количество уникальных записей.
+ */
+int filterDuplicates(const Event source[], int count, Event destination[], int *duplicatesRemoved)
+{
+    int uniqueCount = 0;
+    int removed = 0;
+    int i;
+    int j;
+
+    for (i = 0; i < count; ++i) {
+        int duplicate = 0;
+
+        for (j = 0; j < uniqueCount; ++j) {
+            if (isDuplicate(source[i], destination[j])) {
+                duplicate = 1;
+                break;
+            }
+        }
+
+        if (duplicate) {
+            ++removed;
+        } else {
+            destination[uniqueCount++] = source[i];
+        }
+    }
+
+    if (duplicatesRemoved != NULL) {
+        *duplicatesRemoved = removed;
+    }
+
+    return uniqueCount;
+}
+
 /* Выводит записи буфера в порядке накопления. */
 static void printBuffer(const Event buffer[], int count)
 {
@@ -127,7 +168,10 @@ int main(int argc, char *argv[])
     FILE *in = fopen(inputPath, "r");
     Event ev;
     Event buffer[MAX_EVENTS];
+    Event archiveBuffer[MAX_EVENTS];
     int count = 0;
+    int duplicatesRemoved;
+    int uniqueCount;
     int status;
     int lineNumber = 0;
     int accepted = 0;
@@ -167,10 +211,14 @@ int main(int argc, char *argv[])
                     byTime = elapsed >= 60;
                     byFill = count * 10 >= MAX_EVENTS * 9;
 
-                    printf("Регламент архивации сработал (%s). Накоплено записей: %d\n",
+                    printf("Регламент архивации сработал (%s). Исходных записей в буфере: %d\n",
                            (byTime && byFill) ? "по времени и по заполнению" :
                            byTime ? "по времени" : "по заполнению", count);
-                    printBuffer(buffer, count);
+                    uniqueCount = filterDuplicates(buffer, count, archiveBuffer, &duplicatesRemoved);
+                    printf("Найдено дубликатов: %d. Уникальных записей: %d\n",
+                           duplicatesRemoved, uniqueCount);
+                    printf("Очищенный список archiveBuffer:\n");
+                    printBuffer(archiveBuffer, uniqueCount);
                     count = 0;
                 }
             }
@@ -186,8 +234,12 @@ int main(int argc, char *argv[])
     }
 
     if (count > 0) {
-        printf("Завершающий неполный буфер. Накоплено записей: %d\n", count);
-        printBuffer(buffer, count);
+        printf("Завершающий неполный буфер. Исходных записей в буфере: %d\n", count);
+        uniqueCount = filterDuplicates(buffer, count, archiveBuffer, &duplicatesRemoved);
+        printf("Найдено дубликатов: %d. Уникальных записей: %d\n",
+               duplicatesRemoved, uniqueCount);
+        printf("Очищенный список archiveBuffer:\n");
+        printBuffer(archiveBuffer, uniqueCount);
         count = 0;
     }
 
