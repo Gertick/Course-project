@@ -150,6 +150,30 @@ int filterDuplicates(const Event source[], int count, Event destination[], int *
     return uniqueCount;
 }
 
+/*
+ * Записывает очищенный буфер в архивный файл.
+ * Возвращает количество записанных записей.
+ */
+int writeArchive(FILE *out, const Event archive[], int count, int periodNumber)
+{
+    int i;
+
+    if (out == NULL || archive == NULL || count <= 0) {
+        return 0;
+    }
+
+    fprintf(out, "--- Период архивации #%d (записей: %d) ---\n",
+            periodNumber, count);
+
+    for (i = 0; i < count; ++i) {
+        fprintf(out, "%02d:%02d узел=%d запросы=%d ошибки=%d\n",
+                archive[i].h, archive[i].m, archive[i].node,
+                archive[i].requests, archive[i].errors);
+    }
+
+    return count;
+}
+
 /* Выводит записи буфера в порядке накопления. */
 static void printBuffer(const Event buffer[], int count)
 {
@@ -165,7 +189,9 @@ static void printBuffer(const Event buffer[], int count)
 int main(int argc, char *argv[])
 {
     const char *inputPath = (argc > 1) ? argv[1] : "input.txt";
+    const char *outputPath = (argc > 2) ? argv[2] : "archive.txt";
     FILE *in = fopen(inputPath, "r");
+    FILE *out;
     Event ev;
     Event buffer[MAX_EVENTS];
     Event archiveBuffer[MAX_EVENTS];
@@ -176,11 +202,21 @@ int main(int argc, char *argv[])
     int lineNumber = 0;
     int accepted = 0;
     int skipped = 0;
+    int archivePeriods = 0;
+    int totalDuplicates = 0;
+    int totalWritten = 0;
 
     setlocale(LC_ALL, "ru_RU.UTF-8");
 
     if (in == NULL) {
         fprintf(stderr, "Не удалось открыть входной файл '%s'.\n", inputPath);
+        return 1;
+    }
+
+    out = fopen(outputPath, "w");
+    if (out == NULL) {
+        fprintf(stderr, "Не удалось открыть выходной файл '%s'.\n", outputPath);
+        fclose(in);
         return 1;
     }
 
@@ -211,20 +247,29 @@ int main(int argc, char *argv[])
                     byTime = elapsed >= 60;
                     byFill = count * 10 >= MAX_EVENTS * 9;
 
+                    ++archivePeriods;
+
                     printf("Регламент архивации сработал (%s). Исходных записей в буфере: %d\n",
                            (byTime && byFill) ? "по времени и по заполнению" :
                            byTime ? "по времени" : "по заполнению", count);
                     uniqueCount = filterDuplicates(buffer, count, archiveBuffer, &duplicatesRemoved);
+                    totalDuplicates += duplicatesRemoved;
+
                     printf("Найдено дубликатов: %d. Уникальных записей: %d\n",
                            duplicatesRemoved, uniqueCount);
                     printf("Очищенный список archiveBuffer:\n");
                     printBuffer(archiveBuffer, uniqueCount);
+
+                    totalWritten += writeArchive(out, archiveBuffer, uniqueCount, archivePeriods);
+                    printf("Период архивации #%d записан в файл '%s'. Записано записей: %d\n",
+                           archivePeriods, outputPath, uniqueCount);
                     count = 0;
                 }
             }
         } else if (ferror(in)) {
             fprintf(stderr, "Ошибка чтения входного файла на строке %d.\n", lineNumber);
             fclose(in);
+            fclose(out);
             return 1;
         } else {
             ++skipped;
@@ -234,18 +279,32 @@ int main(int argc, char *argv[])
     }
 
     if (count > 0) {
+        ++archivePeriods;
+
         printf("Завершающий неполный буфер. Исходных записей в буфере: %d\n", count);
         uniqueCount = filterDuplicates(buffer, count, archiveBuffer, &duplicatesRemoved);
+        totalDuplicates += duplicatesRemoved;
+
         printf("Найдено дубликатов: %d. Уникальных записей: %d\n",
                duplicatesRemoved, uniqueCount);
         printf("Очищенный список archiveBuffer:\n");
         printBuffer(archiveBuffer, uniqueCount);
+
+        totalWritten += writeArchive(out, archiveBuffer, uniqueCount, archivePeriods);
+        printf("Период архивации #%d записан в файл '%s'. Записано записей: %d\n",
+               archivePeriods, outputPath, uniqueCount);
         count = 0;
     }
 
     fclose(in);
+    fclose(out);
 
-    printf("Итог: принято=%d, пропущено=%d, всего=%d\n",
-           accepted, skipped, lineNumber);
+    printf("Итоговая статистика:\n");
+    printf("  Всего строк прочитано: %d\n", lineNumber);
+    printf("  Корректных событий принято: %d\n", accepted);
+    printf("  Некорректных строк пропущено: %d\n", skipped);
+    printf("  Сформировано архивных периодов: %d\n", archivePeriods);
+    printf("  Отброшено дубликатов: %d\n", totalDuplicates);
+    printf("  Записано уникальных записей в архив '%s': %d\n", outputPath, totalWritten);
     return 0;
 }
