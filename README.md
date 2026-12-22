@@ -69,14 +69,11 @@ $$\text{Archive} = (\Delta t \ge 60\text{ мин}) \lor (N \ge 0.9 \cdot N_{\max
 ## 8. Структура проекта
 
 ```text
-Course project.slnx                    — решение Visual Studio
 Course project/
 ├── main.c                             — исходный код программы
 ├── README.md                          — документация
 ├── input.txt                          — основной контрольный вход
 ├── archive.txt                        — архив основного контрольного примера
-├── Course project.vcxproj             — проект Visual Studio
-├── Course project.vcxproj.filters     — фильтры проекта
 └── tests/
     ├── empty.txt                      — пустой входной файл
     ├── empty_archive.txt              — результат для пустого входа (0 байт)
@@ -85,8 +82,6 @@ Course project/
     ├── all_duplicates.txt             — тест с одними дубликатамии
     └── all_duplicates_archive.txt     — результат теста дубликатов
 ```
-
-Служебные каталоги `.vs`, `.git`, `Debug`, `Release` и `x64` относятся к среде Visual Studio и результатам сборки.
 
 ## 9. Функции программы
 
