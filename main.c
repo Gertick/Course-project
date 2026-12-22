@@ -17,7 +17,7 @@ int shouldArchive(const Event buffer[], int count, int maxEvents);
 int isDuplicate(Event a, Event b);
 int filterDuplicates(const Event source[], int count, Event destination[], int* duplicatesRemoved);
 int writeArchive(FILE* out, const Event archive[], int count, int periodNumber);
-static void printBuffer(const Event buffer[], int count);
+void printBuffer(const Event buffer[], int count);
 
 int main(void)
 {
@@ -43,14 +43,14 @@ int main(void)
 
     if (in == NULL) 
     {
-        fprintf(stderr, "Не удалось открыть входной файл '%s'.\n", inputPath);
+        printf("Не удалось открыть входной файл '%s'.\n", inputPath);
         return 1;
     }
 
     out = fopen(outputPath, "w");
     if (out == NULL) 
     {
-        fprintf(stderr, "Не удалось открыть выходной файл '%s'.\n", outputPath);
+        printf("Не удалось открыть выходной файл '%s'.\n", outputPath);
         fclose(in);
         return 1;
     }
@@ -59,11 +59,11 @@ int main(void)
 
     while ((status = readEvent(in, &ev)) != 0) 
     {
-        ++lineNumber;
+        lineNumber++;
 
         if (status == 1) 
         {
-            ++accepted;
+            accepted++;
             printf("Строка %d: принято | час=%d минута=%d узел=%d запросы=%d ошибки=%d\n", lineNumber, ev.h, ev.m, ev.node, ev.requests, ev.errors);
 
             if (count < MAX_EVENTS) 
@@ -83,9 +83,9 @@ int main(void)
                     }
 
                     byTime = elapsed >= 60;
-                    byFill = count * 10 >= MAX_EVENTS * 9;
+                    byFill = count >= MAX_EVENTS * 0.9;
 
-                    ++archivePeriods;
+                    archivePeriods++;
 
                     printf("Регламент архивации сработал (%s). Исходных записей в буфере: %d\n", (byTime && byFill) ? "по времени и по заполнению" : byTime ? "по времени" : "по заполнению", count);
                     uniqueCount = filterDuplicates(buffer, count, archiveBuffer, &duplicatesRemoved);
@@ -103,14 +103,14 @@ int main(void)
         }
         else 
         {
-            ++skipped;
+            skipped++;
             printf("Строка %d: пропущена (неверный формат или значение вне допустимого диапазона)\n", lineNumber);
         }
     }
 
     if (count > 0) 
     {
-        ++archivePeriods;
+        archivePeriods++;
 
         printf("Завершающий неполный буфер. Исходных записей в буфере: %d\n", count);
         uniqueCount = filterDuplicates(buffer, count, archiveBuffer, &duplicatesRemoved);
@@ -149,7 +149,7 @@ int readEvent(FILE *in, Event *ev)
         return -1;
     }
 
-    if (fgets(line, sizeof line, in) == NULL) 
+    if (fgets(line, sizeof(line), in) == NULL) 
     {
         return 0;
     }
@@ -194,7 +194,7 @@ int shouldArchive(const Event buffer[], int count, int maxEvents)
         return 1;
     }
 
-    if (count * 10 >= maxEvents * 9) 
+    if (count >= maxEvents * 0.9) 
     {
         return 1;
     }
@@ -214,11 +214,11 @@ int filterDuplicates(const Event source[], int count, Event destination[], int *
     int i;
     int j;
 
-    for (i = 0; i < count; ++i) 
+    for (i = 0; i < count; i++) 
     {
         int duplicate = 0;
 
-        for (j = 0; j < uniqueCount; ++j) 
+        for (j = 0; j < uniqueCount; j++) 
         {
             if (isDuplicate(source[i], destination[j])) 
             {
@@ -229,17 +229,15 @@ int filterDuplicates(const Event source[], int count, Event destination[], int *
 
         if (duplicate) 
         {
-            ++removed;
-        } else 
+            removed++;
+        } 
+        else 
         {
             destination[uniqueCount++] = source[i];
         }
     }
 
-    if (duplicatesRemoved != NULL) 
-    {
-        *duplicatesRemoved = removed;
-    }
+    *duplicatesRemoved = removed;
 
     return uniqueCount;
 }
@@ -255,7 +253,7 @@ int writeArchive(FILE *out, const Event archive[], int count, int periodNumber)
 
     fprintf(out, "--- Период архивации #%d (записей: %d) ---\n", periodNumber, count);
 
-    for (i = 0; i < count; ++i) 
+    for (i = 0; i < count; i++) 
     {
         fprintf(out, "%02d:%02d узел=%d запросы=%d ошибки=%d\n", archive[i].h, archive[i].m, archive[i].node, archive[i].requests, archive[i].errors);
     }
@@ -263,11 +261,11 @@ int writeArchive(FILE *out, const Event archive[], int count, int periodNumber)
     return count;
 }
 
-static void printBuffer(const Event buffer[], int count)
+void printBuffer(const Event buffer[], int count)
 {
     int i;
 
-    for (i = 0; i < count; ++i) 
+    for (i = 0; i < count; i++) 
     {
         printf("  %02d:%02d узел=%d запросы=%d ошибки=%d\n", buffer[i].h, buffer[i].m, buffer[i].node, buffer[i].requests, buffer[i].errors);
     }
